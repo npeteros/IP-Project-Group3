@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { SubNav } from '@/components/controls'
-import { APP_NAME } from '@/src/lib/constants'
-import { INSIGHTS_TABS } from '@/src/lib/placeholders/insights'
+import { APP_NAME, INSIGHTS_TABS } from '@/src/lib/constants'
 import { typography } from '@/src/lib/typography'
 
 export const metadata: Metadata = {

@@ -1,6 +1,5 @@
 import Link from 'next/link'
-import type { ThemeTrend, Trait } from '@/src/lib/placeholders/insights'
-import { AI_DISCLOSURE } from '@/src/lib/placeholders/insights'
+import { AI_DISCLOSURE, INSIGHTS_PAGE } from '@/src/lib/constants'
 import { typography } from '@/src/lib/typography'
 import { Card } from './ui'
 
@@ -123,47 +122,6 @@ export function LineChart({
   )
 }
 
-const LEVEL_COLORS: Record<Trait['level'], string> = {
-  High: 'text-cloud-700',
-  Moderate: 'text-neutral-600',
-  Low: 'text-neutral-600',
-}
-
-export function TraitBar({ trait }: { trait: Trait }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex justify-between text-[13px] leading-none font-medium">
-        <span>{trait.name}</span>
-        <span className={`text-xs font-bold ${LEVEL_COLORS[trait.level]}`}>{trait.level}</span>
-      </div>
-      <div className="h-[7px] overflow-hidden rounded-[4px] bg-neutral-100 md:h-2">
-        <div
-          aria-hidden="true"
-          className="h-full rounded-[4px] bg-cloud-500"
-          style={{ width: `${trait.score}%` }}
-        />
-      </div>
-    </div>
-  )
-}
-
-const TREND_STYLES: Record<ThemeTrend, { label: string; className: string }> = {
-  rising: { label: '↑ rising', className: 'bg-cloud-100 text-cloud-700' },
-  steady: { label: 'steady', className: 'bg-neutral-100 text-neutral-600' },
-  falling: { label: '↓ easing', className: 'bg-sage-100 text-sage-700' },
-}
-
-export function TrendBadge({ trend }: { trend: ThemeTrend }) {
-  const { label, className } = TREND_STYLES[trend]
-  return (
-    <span
-      className={`flex-none rounded-lg px-2.5 py-[5px] text-[11px] leading-none font-bold ${className}`}
-    >
-      {label}
-    </span>
-  )
-}
-
 /** "Generated via cloud AI" footnote with a link to the Processing Log. */
 export function AiDisclosure() {
   return (
@@ -173,5 +131,14 @@ export function AiDisclosure() {
         View log
       </Link>
     </p>
+  )
+}
+
+/** Stand-in for an Insights section that isn't part of this release. */
+export function ComingSoon() {
+  return (
+    <InsightCard title={INSIGHTS_PAGE.comingSoon} className="gap-2">
+      <p className={typography.bodySmall}>{INSIGHTS_PAGE.comingSoonDescription}</p>
+    </InsightCard>
   )
 }
