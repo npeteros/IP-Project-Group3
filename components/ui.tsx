@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { APP_NAME, type IconName, type Tone } from '@/src/lib/constants'
-import type { JournalEntry } from '@/src/lib/placeholders/journal'
+import { APP_NAME, JOURNAL_PAGE, type IconName, type Tone } from '@/src/lib/constants'
+import { formatEntryDate } from '@/src/lib/timezone'
 import { typography } from '@/src/lib/typography'
+import type { Entry } from '@/src/server/entry/schemas'
 import { Icon } from './Icon'
 
 export function Logo({
@@ -94,7 +95,7 @@ export function EntryCard({
   href,
   tagClassName,
 }: {
-  entry: JournalEntry
+  entry: Entry
   /** Makes the whole card a link, e.g. to the entry editor. */
   href?: string
   tagClassName?: string
@@ -103,12 +104,12 @@ export function EntryCard({
     <Card
       className={`flex h-full flex-col gap-2 p-[18px] lg:p-5 ${href ? 'transition-shadow group-hover:shadow-md' : ''}`}
     >
-      <span className={typography.caption}>{entry.date}</span>
-      <h3 className={typography.entryTitle}>{entry.title}</h3>
-      <p className={typography.bodySmall}>{entry.excerpt}</p>
-      <div className="mt-0.5 flex gap-1.5">
+      <span className={typography.caption}>{formatEntryDate(entry.entryDate)}</span>
+      <h3 className={typography.entryTitle}>{entry.title ?? JOURNAL_PAGE.untitled}</h3>
+      <p className={`${typography.bodySmall} line-clamp-3`}>{entry.body}</p>
+      <div className="mt-0.5 flex flex-wrap gap-1.5">
         {entry.tags.map((tag) => (
-          <Tag key={tag} label={tag} className={tagClassName} />
+          <Tag key={tag.id} label={tag.name} className={tagClassName} />
         ))}
       </div>
     </Card>

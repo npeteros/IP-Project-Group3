@@ -3,6 +3,7 @@ import {
   APP_TIME_ZONE,
   calendarDateToDbDate,
   dbDateToCalendarDate,
+  formatEntryDate,
   formatEntryTimestamp,
   formatTodayTimestamp,
   toCalendarDate,
@@ -87,5 +88,28 @@ describe('formatEntryTimestamp', () => {
 
   it('defaults "now" to the current time', () => {
     expect(formatEntryTimestamp(new Date())).toMatch(/^Today, /)
+  })
+})
+
+describe('formatEntryDate', () => {
+  // 2026-08-25 08:14 in Manila, still Aug 24 in UTC
+  const now = new Date('2026-08-25T00:14:00Z')
+
+  it('says "Today" for the current Manila day, even while it is still yesterday in UTC', () => {
+    expect(formatEntryDate('2026-08-25', now)).toBe('Today, Aug 25')
+  })
+
+  it('shows the weekday for earlier days this year', () => {
+    expect(formatEntryDate('2026-08-24', now)).toBe('Mon, Aug 24')
+  })
+
+  it('adds the year for days in a previous year', () => {
+    expect(formatEntryDate('2025-12-31', now)).toBe('Wed, Dec 31, 2025')
+  })
+
+  it('never shifts the calendar day', () => {
+    // Late in the Manila evening is still the same day as the stored date
+    expect(formatEntryDate('2026-01-01', new Date('2026-01-01T15:59:00Z'))).toBe('Today, Jan 1')
+    expect(formatEntryDate('2026-01-01', new Date('2026-01-01T16:00:00Z'))).toBe('Thu, Jan 1')
   })
 })

@@ -78,3 +78,40 @@ export function formatEntryTimestamp(writtenAt: Date, now: Date = new Date()): s
   const date = (sameYear ? weekdayMonthDayFormat : weekdayMonthDayYearFormat).format(writtenAt)
   return `${date} · ${time}`
 }
+
+// A calendar date has no time of day: formatting its UTC-midnight value in UTC keeps the day fixed.
+const calendarMonthDayFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'short',
+  day: 'numeric',
+})
+
+const calendarWeekdayMonthDayFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+})
+
+const calendarWeekdayMonthDayYearFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+})
+
+/**
+ * Entry card label for an entry's `YYYY-MM-DD` `entryDate`. Today (in Manila) reads `Today, Aug 25`,
+ * earlier days `Mon, Aug 24`, and days from a previous year add the year. `now` is injectable so
+ * callers (and tests) control what "today" means.
+ */
+export function formatEntryDate(entryDate: string, now: Date = new Date()): string {
+  const date = calendarDateToDbDate(entryDate)
+  const today = toCalendarDate(now)
+
+  if (entryDate === today) return `Today, ${calendarMonthDayFormat.format(date)}`
+
+  const sameYear = entryDate.slice(0, 4) === today.slice(0, 4)
+  return (sameYear ? calendarWeekdayMonthDayFormat : calendarWeekdayMonthDayYearFormat).format(date)
+}
