@@ -2,12 +2,11 @@ import Link from 'next/link'
 import { Icon } from '@/components/Icon'
 import { JournalFeed } from '@/components/JournalFeed'
 import { NEW_ENTRY_HREF, NEW_ENTRY_LABEL } from '@/src/lib/constants'
-import { JOURNAL_ENTRIES, JOURNAL_FILTERS } from '@/src/lib/placeholders/journal'
 
 export default function JournalPage() {
   return (
     <div className="flex flex-col gap-4 px-5 pt-7 pb-24 md:px-10 lg:gap-6 lg:px-14 lg:pt-12 lg:pb-12">
-      <JournalFeed entries={JOURNAL_ENTRIES} filters={JOURNAL_FILTERS} />
+      <JournalFeed />
 
       <Link
         href={NEW_ENTRY_HREF}

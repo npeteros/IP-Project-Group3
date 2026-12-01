@@ -128,6 +128,19 @@ export const ONBOARDING = {
   },
 }
 
+export const JOURNAL_PAGE = {
+  allFilterLabel: 'All',
+  untitled: 'Untitled',
+  loading: 'Loading entries…',
+  loadError: 'Couldn’t load your entries.',
+  empty: 'No entries yet.',
+  noResults: 'No entries match.',
+  loadMoreLabel: 'Load more',
+  loadingMoreLabel: 'Loading…',
+  loadMoreError: 'Couldn’t load more entries.',
+  retryLabel: 'Try again',
+}
+
 export const FRAMEWORKS_PAGE = {
   title: 'Frameworks',
   description: 'Structured prompts for deeper reflection, whenever freeform writing needs a nudge.',

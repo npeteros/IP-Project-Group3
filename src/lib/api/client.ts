@@ -1,9 +1,13 @@
 import {
+  infiniteQueryOptions,
   queryOptions,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type QueryKey,
+  type UseInfiniteQueryOptions,
   type UseMutationOptions,
   type UseQueryOptions,
 } from '@tanstack/react-query'
@@ -86,6 +90,41 @@ export function defineQuery<TInput, TData>(
     fetch: fetcher,
     useQuery: (input: TInput, hookOptions?: QueryHookOptions<TData>) =>
       useQuery({ ...options(input), ...hookOptions }),
+  }
+}
+
+type InfiniteQueryHookOptions<TData> = Omit<
+  UseInfiniteQueryOptions<TData, ApiError, InfiniteData<TData, number>, QueryKey, number>,
+  'queryKey' | 'queryFn' | 'initialPageParam' | 'getNextPageParam'
+>
+
+/**
+ * Like `defineQuery`, for lists loaded a page at a time ("Load more"). The page param is a number,
+ * such as a `skip` offset.
+ */
+export function defineInfiniteQuery<TInput, TData>(
+  key: readonly [domain: string, procedure: string],
+  config: {
+    fetcher: (input: TInput, pageParam: number, signal?: AbortSignal) => Promise<TData>
+    initialPageParam: number
+    /** The next page's param, or `undefined` when every page is loaded. */
+    getNextPageParam: (lastPage: TData, allPages: TData[]) => number | undefined
+  },
+) {
+  const queryKey = (input: TInput): QueryKey => [...key, input]
+  const options = (input: TInput) =>
+    infiniteQueryOptions({
+      queryKey: queryKey(input),
+      queryFn: ({ pageParam, signal }) => config.fetcher(input, pageParam, signal),
+      initialPageParam: config.initialPageParam,
+      getNextPageParam: (lastPage, allPages) => config.getNextPageParam(lastPage, allPages),
+    })
+
+  return {
+    queryKey,
+    infiniteQueryOptions: options,
+    useInfiniteQuery: (input: TInput, hookOptions?: InfiniteQueryHookOptions<TData>) =>
+      useInfiniteQuery({ ...options(input), ...hookOptions }),
   }
 }
 
