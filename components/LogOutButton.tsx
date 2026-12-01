@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { signOut } from '@/src/lib/auth-client'
 import { LOG_OUT_LABEL } from '@/src/lib/constants'
@@ -8,15 +7,18 @@ import { Icon } from './Icon'
 
 /** Signs out, then lands on /login. Styled as a settings row. */
 export function LogOutButton() {
-  const router = useRouter()
   const [pending, setPending] = useState(false)
 
   async function logOut() {
     setPending(true)
-    await signOut()
-    // Refresh so server components drop the old session before landing on /login.
-    router.replace('/login')
-    router.refresh()
+    try {
+      const { error } = await signOut()
+      if (error) throw error
+    } catch {
+      setPending(false)
+      return
+    }
+    window.location.assign('/login')
   }
 
   return (
