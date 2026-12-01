@@ -25,6 +25,13 @@ export function calendarDateToDbDate(calendarDate: string): Date {
   return new Date(`${calendarDate}T00:00:00.000Z`)
 }
 
+/** The `YYYY-MM-DD` date `days` calendar days after `calendarDate` (negative goes back). */
+export function addCalendarDays(calendarDate: string, days: number): string {
+  const date = calendarDateToDbDate(calendarDate)
+  date.setUTCDate(date.getUTCDate() + days)
+  return dbDateToCalendarDate(date)
+}
+
 /** A `DATE` column value back to `YYYY-MM-DD`. */
 export function dbDateToCalendarDate(dbDate: Date): string {
   return dbDate.toISOString().slice(0, 10)
@@ -114,4 +121,15 @@ export function formatEntryDate(entryDate: string, now: Date = new Date()): stri
 
   const sameYear = entryDate.slice(0, 4) === today.slice(0, 4)
   return (sameYear ? calendarWeekdayMonthDayFormat : calendarWeekdayMonthDayYearFormat).format(date)
+}
+
+const calendarMonthYearFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'long',
+  year: 'numeric',
+})
+
+/** Heading for the month of a `YYYY-MM-DD` (or `YYYY-MM`) calendar date, e.g. `August 2026`. */
+export function formatCalendarMonth(calendarDate: string): string {
+  return calendarMonthYearFormat.format(calendarDateToDbDate(`${calendarDate.slice(0, 7)}-01`))
 }

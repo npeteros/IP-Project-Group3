@@ -14,10 +14,10 @@ export const tag = {
   rename: defineMutation(
     ({ id, ...input }: TagIdInput & TagRenameInput) =>
       request<TagRenameResponse>(`${TAGS}/${id}`, { method: 'PATCH', body: input }),
-    { invalidates: [['tag'], ['entry']] },
+    { invalidates: [['tag'], ['entry'], ['insights', 'get']] },
   ),
   delete: defineMutation(
     ({ id }: TagIdInput) => request<void>(`${TAGS}/${id}`, { method: 'DELETE' }),
-    { invalidates: [['tag'], ['entry']] },
+    { invalidates: [['tag'], ['entry'], ['insights', 'get']] },
   ),
 }

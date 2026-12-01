@@ -13,19 +13,20 @@ datasource db {
 }
 
 model User {
-  id            String       @id
-  name          String
-  email         String
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  entries       Entry[]
-  frameworks    Framework[]
-  tags          Tag[]
-  aiUsageLogs   AiUsageLog[]
+  id              String           @id
+  name            String
+  email           String
+  emailVerified   Boolean          @default(false)
+  image           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  sessions        Session[]
+  accounts        Account[]
+  entries         Entry[]
+  frameworks      Framework[]
+  tags            Tag[]
+  aiUsageLogs     AiUsageLog[]
+  insightHeadline InsightHeadline?
 
   @@unique([email])
   @@map("user")
@@ -180,4 +181,17 @@ model AiUsageLog {
 
   @@index([userId, createdAt])
   @@map("ai_usage_log")
+}
+
+/// The AI insights headline cached for a user's current Manila day. One row per user, overwritten
+/// when a new day's headline is generated. Only successful generations are stored.
+model InsightHeadline {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  generatedFor DateTime @db.Date
+  headline     String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("insight_headline")
 }
