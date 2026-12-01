@@ -33,7 +33,9 @@ function lastDays(days: InsightsRange) {
  */
 function HeadlineCard() {
   const { data, isPending } = api.insights.headline.useQuery(undefined, {
-    staleTime: 60 * 60 * 1000,
+    // A headline is fixed for the day. A null one (not enough data yet, or another tab is still
+    // generating it) is checked again the next time the page is opened or focused.
+    staleTime: (query) => (query.state.data?.headline ? 60 * 60 * 1000 : 0),
   })
 
   if (!isPending && !data?.headline) return null

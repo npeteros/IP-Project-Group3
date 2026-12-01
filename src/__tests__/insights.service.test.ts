@@ -40,7 +40,7 @@ function setup({
   tags = [] as { id: string; name: string }[],
   links = [] as { tagId: string; entry: { mood: string | null } }[],
   streakDays = [] as { entryDate: Date }[],
-  cached = null as { generatedFor: Date; headline: string } | null,
+  cached = null as { generatedFor: Date; headline: string; updatedAt?: Date } | null,
   agent = vi.fn<HeadlineAgentCall>().mockResolvedValue({ object: { headline: 'A pattern.' } }),
 } = {}) {
   const db = {
@@ -57,8 +57,12 @@ function setup({
     },
     tag: { findMany: vi.fn().mockResolvedValue(tags) },
     insightHeadline: {
-      findUnique: vi.fn().mockResolvedValue(cached),
-      upsert: vi.fn().mockResolvedValue({}),
+      findUnique: vi
+        .fn()
+        .mockResolvedValue(cached && { updatedAt: new Date('2026-06-09T00:00:00Z'), ...cached }),
+      create: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
   }
   const service = new InsightsService(USER_ID, db as unknown as PrismaClient, agent)
@@ -181,8 +185,9 @@ describe('InsightsService.getHeadline', () => {
     { entryDate: day('2026-06-09'), mood: 'CALM', _count: { _all: 1 } },
     { entryDate: day('2026-06-09'), mood: null, _count: { _all: 4 } },
   ]
+  const TODAY = day('2026-06-10')
 
-  it('returns null without an AI call when fewer than 3 entries are analyzed', async () => {
+  it('returns null without an AI call or a claim when fewer than 3 entries are analyzed', async () => {
     const { db, agent, service } = setup({
       dayGroups: [
         { entryDate: day('2026-06-08'), mood: 'CALM', _count: { _all: 2 } },
@@ -195,10 +200,11 @@ describe('InsightsService.getHeadline', () => {
       generatedFor: '2026-06-10',
     })
     expect(agent).not.toHaveBeenCalled()
-    expect(db.insightHeadline.upsert).not.toHaveBeenCalled()
+    expect(db.insightHeadline.create).not.toHaveBeenCalled()
+    expect(db.insightHeadline.updateMany).not.toHaveBeenCalled()
   })
 
-  it('sends only aggregates, then stores the headline for today', async () => {
+  it('claims the row, sends only aggregates, then stores the headline for today', async () => {
     const { db, agent, service } = setup({
       dayGroups: enough,
       tagGroups: [{ tagId: WORK, _count: { tagId: 2 } }],
@@ -214,6 +220,14 @@ describe('InsightsService.getHeadline', () => {
       generatedFor: '2026-06-10',
     })
 
+    // The claim is made before the AI call
+    expect(db.insightHeadline.create).toHaveBeenCalledWith({
+      data: { userId: USER_ID, generatedFor: TODAY, headline: '' },
+    })
+    expect(db.insightHeadline.create.mock.invocationCallOrder[0]).toBeLessThan(
+      agent.mock.invocationCallOrder[0],
+    )
+
     const [prompt, userId] = agent.mock.calls[0]
     expect(userId).toBe(USER_ID)
     const stats = JSON.parse(prompt.replace(/<\/?stats>/g, ''))
@@ -226,11 +240,11 @@ describe('InsightsService.getHeadline', () => {
       topTags: [{ name: 'Work', count: 2, moods: { STRESSED: 2 } }],
     })
     expect(db.entry.groupBy.mock.calls[0][0].where).toEqual(scope('2026-05-12', '2026-06-10'))
-    expect(db.insightHeadline.upsert).toHaveBeenCalledWith({
-      where: { userId: USER_ID },
-      create: { userId: USER_ID, generatedFor: day('2026-06-10'), headline: 'A pattern.' },
-      update: { generatedFor: day('2026-06-10'), headline: 'A pattern.' },
+    expect(db.insightHeadline.updateMany).toHaveBeenCalledWith({
+      where: { userId: USER_ID, generatedFor: TODAY, headline: '' },
+      data: { headline: 'A pattern.' },
     })
+    expect(db.insightHeadline.deleteMany).not.toHaveBeenCalled()
   })
 
   it("returns today's stored headline without an AI call", async () => {
@@ -246,14 +260,72 @@ describe('InsightsService.getHeadline', () => {
     expect(db.entry.groupBy).not.toHaveBeenCalled()
   })
 
-  it('regenerates when the stored headline is from an earlier Manila day', async () => {
-    const { agent, service } = setup({
+  it("claims an earlier day's row only if it is unchanged since it was read", async () => {
+    const updatedAt = new Date('2026-06-09T03:00:00Z')
+    const { db, agent, service } = setup({
       dayGroups: enough,
-      cached: { generatedFor: day('2026-06-09'), headline: 'Yesterday.' },
+      cached: { generatedFor: day('2026-06-09'), headline: 'Yesterday.', updatedAt },
     })
 
     await expect(service.getHeadline()).resolves.toMatchObject({ headline: 'A pattern.' })
+    expect(db.insightHeadline.updateMany.mock.calls[0][0]).toEqual({
+      where: { userId: USER_ID, updatedAt },
+      data: { generatedFor: TODAY, headline: '' },
+    })
     expect(agent).toHaveBeenCalledOnce()
+  })
+
+  it('returns null without an AI call while another request is generating today', async () => {
+    const { db, agent, service } = setup({
+      dayGroups: enough,
+      // Claimed a minute ago
+      cached: { generatedFor: TODAY, headline: '', updatedAt: new Date('2026-06-10T01:59:00Z') },
+    })
+
+    await expect(service.getHeadline()).resolves.toEqual({
+      headline: null,
+      generatedFor: '2026-06-10',
+    })
+    expect(agent).not.toHaveBeenCalled()
+    expect(db.insightHeadline.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('takes over a claim abandoned for more than 2 minutes', async () => {
+    const updatedAt = new Date('2026-06-10T01:57:00Z')
+    const { db, agent, service } = setup({
+      dayGroups: enough,
+      cached: { generatedFor: TODAY, headline: '', updatedAt },
+    })
+
+    await expect(service.getHeadline()).resolves.toMatchObject({ headline: 'A pattern.' })
+    expect(db.insightHeadline.updateMany.mock.calls[0][0].where).toEqual({
+      userId: USER_ID,
+      updatedAt,
+    })
+    expect(agent).toHaveBeenCalledOnce()
+  })
+
+  it('returns null without an AI call when a concurrent request inserts the row first', async () => {
+    const { db, agent, service } = setup({ dayGroups: enough })
+    db.insightHeadline.create.mockRejectedValue(
+      Object.assign(new Error('unique'), { code: 'P2002' }),
+    )
+
+    await expect(service.getHeadline()).resolves.toMatchObject({ headline: null })
+    expect(agent).not.toHaveBeenCalled()
+    expect(db.insightHeadline.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('returns null without an AI call when a concurrent request updates the row first', async () => {
+    const { db, agent, service } = setup({
+      dayGroups: enough,
+      cached: { generatedFor: day('2026-06-09'), headline: 'Yesterday.' },
+    })
+    db.insightHeadline.updateMany.mockResolvedValue({ count: 0 })
+
+    await expect(service.getHeadline()).resolves.toMatchObject({ headline: null })
+    expect(agent).not.toHaveBeenCalled()
+    expect(db.insightHeadline.deleteMany).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -275,19 +347,32 @@ describe('InsightsService.getHeadline', () => {
         throw new Error('provider down')
       },
     ],
-  ])('returns null and stores nothing when the agent is %s', async (_, impl) => {
+  ])('returns null and releases its claim when the agent is %s', async (_, impl) => {
     const { db, service } = setup({ dayGroups: enough, agent: vi.fn<HeadlineAgentCall>(impl) })
 
     await expect(service.getHeadline()).resolves.toEqual({
       headline: null,
       generatedFor: '2026-06-10',
     })
-    expect(db.insightHeadline.upsert).not.toHaveBeenCalled()
+    expect(db.insightHeadline.updateMany).not.toHaveBeenCalled()
+    expect(db.insightHeadline.deleteMany).toHaveBeenCalledWith({
+      where: { userId: USER_ID, headline: '' },
+    })
   })
 
   it('returns null when the database fails', async () => {
     const { db, service } = setup()
     db.insightHeadline.findUnique.mockRejectedValue(new Error('db down'))
+
+    await expect(service.getHeadline()).resolves.toMatchObject({ headline: null })
+  })
+
+  it('still returns null when releasing the claim fails', async () => {
+    const { db, service } = setup({
+      dayGroups: enough,
+      agent: vi.fn<HeadlineAgentCall>().mockRejectedValue(new Error('provider down')),
+    })
+    db.insightHeadline.deleteMany.mockRejectedValue(new Error('db down'))
 
     await expect(service.getHeadline()).resolves.toMatchObject({ headline: null })
   })

@@ -16,6 +16,7 @@ import {
 } from '@/src/mastra/agents/insights-headline-agent'
 import { isAiRateLimited, type TripwireInfo } from '@/src/mastra/guardrails/AiUsageProcessor'
 import { createUserRequestContext } from '@/src/mastra/guardrails/requestContext'
+import { isUniqueViolation } from '@/src/server/api/errors'
 import type { Mood } from '@/src/server/entry/schemas'
 import {
   HEADLINE_MIN_ANALYZED_ENTRIES,
@@ -42,6 +43,15 @@ const callInsightsHeadlineAgent: HeadlineAgentCall = async (prompt, userId) => {
   })
   return { object: result.object, tripwire: result.tripwire }
 }
+
+/**
+ * `InsightHeadline.headline` while a request is generating that day's headline. A real headline is
+ * never empty (`normalizeInsightsHeadline` rejects it), so this can't clash with one.
+ */
+const HEADLINE_PENDING = ''
+
+/** A claim older than this is treated as abandoned (the request died mid-call) and taken over. */
+const HEADLINE_CLAIM_TTL_MS = 2 * 60 * 1000
 
 type DateRange = { entryStartDate: string; entryEndDate: string }
 
@@ -101,41 +111,86 @@ export class InsightsService {
    * One short AI observation about the last 30 days, stored per user per Manila day so page views
    * don't each make an AI call. Returns `headline: null`, and stores nothing, when there are too
    * few analyzed entries, when the user is rate-limited or when generation fails. Never throws.
+   *
+   * A request claims the day's row before calling the agent, so concurrent requests (two tabs, a
+   * refetch) make one AI call between them: the others get `null` until the headline is stored.
    */
   async getHeadline(): Promise<InsightsHeadline> {
     const generatedFor = toCalendarDate(new Date())
+    const day = calendarDateToDbDate(generatedFor)
     const empty = { headline: null, generatedFor }
 
+    let claimed = false
     try {
-      const cached = await this.db.insightHeadline.findUnique({
+      const row = await this.db.insightHeadline.findUnique({
         where: { userId: this.userId },
-        select: { generatedFor: true, headline: true },
+        select: { generatedFor: true, headline: true, updatedAt: true },
       })
-      if (cached && dbDateToCalendarDate(cached.generatedFor) === generatedFor) {
-        return { headline: cached.headline, generatedFor }
+      if (row && dbDateToCalendarDate(row.generatedFor) === generatedFor) {
+        if (row.headline !== HEADLINE_PENDING) return { headline: row.headline, generatedFor }
+        if (Date.now() - row.updatedAt.getTime() < HEADLINE_CLAIM_TTL_MS) return empty
+        // Otherwise the request that claimed it died mid-call: take the claim over
       }
 
       const stats = await this.getHeadlineStats(generatedFor)
       if (!stats) return empty
 
+      claimed = await this.claimHeadline(row, day)
+      if (!claimed) return empty
+
       const result = await this.callAgent(buildInsightsHeadlinePrompt(stats), this.userId)
-      if (isAiRateLimited(result.tripwire)) return empty
+      if (isAiRateLimited(result.tripwire)) {
+        await this.releaseHeadlineClaim()
+        return empty
+      }
       if (result.tripwire) throw new Error('Insights headline tripwire', { cause: result.tripwire })
 
       const headline = normalizeInsightsHeadline(result.object)
       if (!headline) throw new Error('Insights headline agent returned unusable output.')
 
-      const day = calendarDateToDbDate(generatedFor)
-      await this.db.insightHeadline.upsert({
-        where: { userId: this.userId },
-        create: { userId: this.userId, generatedFor: day, headline },
-        update: { generatedFor: day, headline },
+      await this.db.insightHeadline.updateMany({
+        where: { userId: this.userId, generatedFor: day, headline: HEADLINE_PENDING },
+        data: { headline },
       })
       return { headline, generatedFor }
     } catch (error) {
       console.error(error)
+      if (claimed) await this.releaseHeadlineClaim().catch(() => {})
       return empty
     }
+  }
+
+  /**
+   * Marks the user's row as generating `day`'s headline. True if this request won the claim.
+   * With no row, a concurrent insert fails on the primary key. With a row, the write only matches
+   * if `updatedAt` is unchanged since it was read, and Postgres re-checks that after a concurrent
+   * update commits, so only one request can claim it.
+   */
+  private async claimHeadline(row: { updatedAt: Date } | null, day: Date): Promise<boolean> {
+    if (!row) {
+      try {
+        await this.db.insightHeadline.create({
+          data: { userId: this.userId, generatedFor: day, headline: HEADLINE_PENDING },
+        })
+        return true
+      } catch (error) {
+        if (isUniqueViolation(error)) return false
+        throw error
+      }
+    }
+
+    const { count } = await this.db.insightHeadline.updateMany({
+      where: { userId: this.userId, updatedAt: row.updatedAt },
+      data: { generatedFor: day, headline: HEADLINE_PENDING },
+    })
+    return count === 1
+  }
+
+  /** Drops an unfinished claim so a later request can try again: failures aren't cached. */
+  private async releaseHeadlineClaim() {
+    await this.db.insightHeadline.deleteMany({
+      where: { userId: this.userId, headline: HEADLINE_PENDING },
+    })
   }
 
   /** Stats for the 30 days ending `today`, or null with too few analyzed entries for a headline. */
