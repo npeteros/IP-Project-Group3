@@ -141,6 +141,60 @@ export const JOURNAL_PAGE = {
   retryLabel: 'Try again',
 }
 
+// Deeper insights, Personality and Growth are out of scope for this release: their pages show
+// "Coming soon" and they're left out of the tabs.
+export const INSIGHTS_TABS = [
+  { label: 'Overview', href: '/insights', exact: true },
+  { label: 'Story', href: '/insights/story' },
+]
+
+export const AI_DISCLOSURE =
+  'Generated from your entries via cloud AI. Logged in your Processing Log.'
+
+export const INSIGHTS_RANGES = [
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
+] as const
+
+export type InsightsRange = (typeof INSIGHTS_RANGES)[number]['value']
+
+export const INSIGHTS_DEFAULT_RANGE: InsightsRange = '30'
+
+export const INSIGHTS_PAGE = {
+  rangeLabel: 'Date range',
+  headlineLabel: 'Today’s insight',
+  loadingHeadline: 'Looking for a pattern…',
+  loading: 'Loading insights…',
+  loadError: 'Couldn’t load your insights.',
+  retryLabel: 'Try again',
+  entriesLabel: (days: string) => `entries in the last ${days} days`,
+  streakLabel: 'day streak',
+  moodMixTitle: 'Mood mix',
+  noMoods: 'No moods yet. Moods appear here once your entries are analyzed.',
+  unanalyzed: (count: number) =>
+    `${count} ${count === 1 ? 'entry hasn’t' : 'entries haven’t'} been analyzed yet.`,
+  topTagsTitle: 'Top tags',
+  noTags: 'No tags on entries in this range.',
+  empty: (days: string) => `No entries in the last ${days} days.`,
+  emptyCta: 'Write an entry',
+  comingSoon: 'Coming soon',
+  comingSoonDescription: 'This part of Insights isn’t ready yet. Check back in a future update.',
+}
+
+export const STORY_PAGE = {
+  intro: 'Your story, told a month at a time',
+  loading: 'Loading your story…',
+  loadError: 'Couldn’t load your story.',
+  retryLabel: 'Try again',
+  empty: 'Your story starts with your first entry.',
+  emptyCta: 'Write an entry',
+  loadMoreLabel: 'Load more',
+  loadingMoreLabel: 'Loading…',
+  loadMoreError: 'Couldn’t load more entries.',
+  entryCount: (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`,
+}
+
 export const FRAMEWORKS_PAGE = {
   title: 'Frameworks',
   description: 'Structured prompts for deeper reflection, whenever freeform writing needs a nudge.',

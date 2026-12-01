@@ -38,22 +38,22 @@ export const entry = {
   ),
   create: defineMutation(
     (input: EntryCreateInput) => request<Entry>(ENTRIES, { method: 'POST', body: input }),
-    { invalidates: [['entry'], ['stats'], ['tag']] },
+    { invalidates: [['entry'], ['insights', 'get'], ['stats'], ['tag']] },
   ),
   update: defineMutation(
     ({ id, ...input }: EntryIdInput & EntryUpdateInput) =>
       request<Entry>(`${ENTRIES}/${id}`, { method: 'PATCH', body: input }),
-    { invalidates: [['entry'], ['stats'], ['tag']] },
+    { invalidates: [['entry'], ['insights', 'get'], ['stats'], ['tag']] },
   ),
   delete: defineMutation(
     ({ id }: EntryIdInput) => request<void>(`${ENTRIES}/${id}`, { method: 'DELETE' }),
-    { invalidates: [['entry'], ['stats'], ['tag']] },
+    { invalidates: [['entry'], ['insights', 'get'], ['stats'], ['tag']] },
   ),
   // Runs the analysis agent on a saved entry. Saves the entry's mood and summary; suggested tags
-  // are only returned. Moods feed the stats, so stats are invalidated too.
+  // are only returned. Moods feed the stats and insights, so those are invalidated too.
   analyze: defineMutation(
     ({ id }: EntryIdInput) =>
       request<EntryAnalysis>(`${ENTRIES}/${id}/analysis`, { method: 'POST' }),
-    { invalidates: [['entry'], ['stats']] },
+    { invalidates: [['entry'], ['insights', 'get'], ['stats']] },
   ),
 }

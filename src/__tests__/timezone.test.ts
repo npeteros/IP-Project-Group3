@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   APP_TIME_ZONE,
+  addCalendarDays,
   calendarDateToDbDate,
   dbDateToCalendarDate,
+  formatCalendarMonth,
   formatEntryDate,
   formatEntryTimestamp,
   formatTodayTimestamp,
@@ -111,5 +113,22 @@ describe('formatEntryDate', () => {
     // Late in the Manila evening is still the same day as the stored date
     expect(formatEntryDate('2026-01-01', new Date('2026-01-01T15:59:00Z'))).toBe('Today, Jan 1')
     expect(formatEntryDate('2026-01-01', new Date('2026-01-01T16:00:00Z'))).toBe('Thu, Jan 1')
+  })
+})
+
+describe('addCalendarDays', () => {
+  it('moves across month, year and leap-day boundaries', () => {
+    expect(addCalendarDays('2026-06-10', -29)).toBe('2026-05-12')
+    expect(addCalendarDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addCalendarDays('2028-03-01', -1)).toBe('2028-02-29')
+    expect(addCalendarDays('2026-06-10', 0)).toBe('2026-06-10')
+  })
+})
+
+describe('formatCalendarMonth', () => {
+  it('names the month and year of a calendar date without shifting it', () => {
+    expect(formatCalendarMonth('2026-08-01')).toBe('August 2026')
+    expect(formatCalendarMonth('2026-12-31')).toBe('December 2026')
+    expect(formatCalendarMonth('2027-01')).toBe('January 2027')
   })
 })

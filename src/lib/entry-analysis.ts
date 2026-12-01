@@ -13,6 +13,19 @@ export const MOOD_LABELS: Record<Mood, string> = {
   FRUSTRATED: 'Frustrated',
 }
 
+/** Dot colour per mood on the Insights pages. Literal classes so Tailwind can see them. */
+export const MOOD_COLORS: Record<Mood, string> = {
+  CALM: 'bg-sage-500',
+  GRATEFUL: 'bg-amber-500',
+  HAPPY: 'bg-amber-500',
+  HOPEFUL: 'bg-sage-500',
+  NEUTRAL: 'bg-neutral-300',
+  ANXIOUS: 'bg-rose-500',
+  STRESSED: 'bg-rose-500',
+  SAD: 'bg-cloud-500',
+  FRUSTRATED: 'bg-rose-500',
+}
+
 /** What the AI panel shows about the analysis. A failed one never blocks writing or saving. */
 export type AnalysisStatus = 'idle' | 'loading' | 'rate-limited' | 'failed'
 

@@ -4,6 +4,7 @@ import { errorResponses } from '@/src/server/api/openapi-shared'
 import { chatPaths } from '@/src/server/chat/openapi'
 import { entryPaths } from '@/src/server/entry/openapi'
 import { frameworkPaths } from '@/src/server/framework/openapi'
+import { insightsPaths } from '@/src/server/insights/openapi'
 import { statsPaths } from '@/src/server/stats/openapi'
 import { tagPaths } from '@/src/server/tag/openapi'
 
@@ -16,6 +17,7 @@ const paths: ZodOpenApiPathsObject = {
   ...tagPaths,
   ...frameworkPaths,
   ...statsPaths,
+  ...insightsPaths,
 }
 
 const document = createDocument({
