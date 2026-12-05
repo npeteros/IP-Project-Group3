@@ -13,18 +13,20 @@ datasource db {
 }
 
 model User {
-  id            String       @id
-  name          String
-  email         String
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  entries       Entry[]
-  tags          Tag[]
-  aiUsageLogs   AiUsageLog[]
+  id              String           @id
+  name            String
+  email           String
+  emailVerified   Boolean          @default(false)
+  image           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  sessions        Session[]
+  accounts        Account[]
+  entries         Entry[]
+  frameworks      Framework[]
+  tags            Tag[]
+  aiUsageLogs     AiUsageLog[]
+  insightHeadline InsightHeadline?
 
   @@unique([email])
   @@map("user")
@@ -83,22 +85,57 @@ enum EntryTagSource {
   AI_SUGGESTED
 }
 
+enum Mood {
+  CALM
+  GRATEFUL
+  HAPPY
+  HOPEFUL
+  NEUTRAL
+  ANXIOUS
+  STRESSED
+  SAD
+  FRUSTRATED
+}
+
 model Entry {
-  id        String     @id @default(uuid()) @db.Uuid
-  userId    String
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String?
-  body      String     @db.Text
-  writtenAt DateTime   @default(now()) @db.Timestamptz(3)
-  entryDate DateTime   @db.Date
-  createdAt DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
-  deletedAt DateTime?  @db.Timestamptz(3)
-  tags      EntryTag[]
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String?
+  body        String     @db.Text
+  mood        Mood?
+  summary     String?    @db.Text
+  analyzedAt  DateTime?  @db.Timestamptz(3)
+  frameworkId String?    @db.Uuid
+  framework   Framework? @relation(fields: [frameworkId], references: [id], onDelete: SetNull)
+  writtenAt   DateTime   @default(now()) @db.Timestamptz(3)
+  entryDate   DateTime   @db.Date
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime?  @db.Timestamptz(3)
+  tags        EntryTag[]
 
   @@index([userId, entryDate])
   @@index([userId, writtenAt])
   @@map("entry")
+}
+
+model Framework {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String?
+  user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  description     String
+  icon            String
+  durationMinutes Int
+  prompts         Json
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime? @db.Timestamptz(3)
+  entries         Entry[]
+
+  @@index([userId])
+  @@map("framework")
 }
 
 /// Hard-deleted, unlike entries: deleting a tag cascades to its `EntryTag` links,
@@ -144,4 +181,17 @@ model AiUsageLog {
 
   @@index([userId, createdAt])
   @@map("ai_usage_log")
+}
+
+/// The AI insights headline cached for a user's current Manila day. One row per user, overwritten
+/// when a new day's headline is generated. Only successful generations are stored.
+model InsightHeadline {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  generatedFor DateTime @db.Date
+  headline     String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("insight_headline")
 }

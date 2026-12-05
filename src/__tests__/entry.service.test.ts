@@ -12,6 +12,9 @@ function record(overrides: Record<string, unknown> = {}) {
     userId: 'u1',
     title: null,
     body: 'hello',
+    mood: null,
+    summary: null,
+    frameworkId: null,
     writtenAt: now,
     entryDate: now,
     createdAt: now,
@@ -29,6 +32,9 @@ function setup({ updated = 1 }: { updated?: number } = {}) {
       updateMany: vi.fn().mockResolvedValue({ count: updated }),
       findFirst: vi.fn().mockResolvedValue(record()),
     },
+    framework: {
+      findFirst: vi.fn().mockResolvedValue({ id: 'f1' }),
+    },
     tag: {
       upsert: vi
         .fn()
@@ -43,6 +49,43 @@ function setup({ updated = 1 }: { updated?: number } = {}) {
   const service = new EntryService('u1', db as unknown as PrismaClient)
   return { tx, db, service }
 }
+
+describe('EntryService.findManyEntries', () => {
+  it('filters by text, exact normalized tag name, date range, and the owning user', async () => {
+    const db = {
+      $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+      entry: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+    }
+    const service = new EntryService('u1', db as unknown as PrismaClient)
+
+    await service.findManyEntries({
+      skip: 0,
+      take: 10,
+      searchText: 'work',
+      tagName: 'pro',
+      entryStartDate: '2026-10-01',
+      entryEndDate: '2026-10-31',
+    })
+
+    expect(db.entry.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: 'u1',
+          deletedAt: null,
+          OR: [
+            { title: { contains: 'work', mode: 'insensitive' } },
+            { body: { contains: 'work', mode: 'insensitive' } },
+          ],
+          tags: { some: { tag: { normalizedName: 'pro' } } },
+          entryDate: { gte: expect.any(Date), lte: expect.any(Date) },
+        },
+      }),
+    )
+  })
+})
 
 describe('EntryService.createEntry', () => {
   it('derives entryDate from writtenAt in Manila time', async () => {
@@ -69,6 +112,41 @@ describe('EntryService.createEntry', () => {
     expect(tx.entry.create.mock.calls[0][0].data.userId).toBe('u1')
   })
 
+  it('stores the optional framework reference', async () => {
+    const { tx, service } = setup()
+    await service.createEntry({
+      body: 'hi',
+      tags: [],
+      frameworkId: '00000000-0000-4000-8000-000000000001',
+    })
+
+    expect(tx.entry.create.mock.calls[0][0].data.frameworkId).toBe(
+      '00000000-0000-4000-8000-000000000001',
+    )
+    expect(tx.framework.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: '00000000-0000-4000-8000-000000000001',
+        deletedAt: null,
+        OR: [{ userId: null }, { userId: 'u1' }],
+      },
+      select: { id: true },
+    })
+  })
+
+  it('rejects a framework that is missing, deleted, or belongs to another user', async () => {
+    const { tx, service } = setup()
+    tx.framework.findFirst.mockResolvedValue(null)
+
+    await expect(
+      service.createEntry({
+        body: 'hi',
+        tags: [],
+        frameworkId: '00000000-0000-4000-8000-000000000001',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError)
+    expect(tx.entry.create).not.toHaveBeenCalled()
+  })
+
   it('de-duplicates tags case-insensitively and scopes them to the user', async () => {
     const { tx, service } = setup()
     await service.createEntry({ body: 'hi', tags: ['Work', 'work', '  WORK ', 'Home', ' '] })
@@ -82,9 +160,10 @@ describe('EntryService.createEntry', () => {
       update: {},
     })
     expect(tx.entryTag.createMany.mock.calls[0][0].data).toEqual([
-      { entryId: 'e1', tagId: 'id-work' },
-      { entryId: 'e1', tagId: 'id-home' },
+      { entryId: 'e1', tagId: 'id-work', source: 'MANUAL' },
+      { entryId: 'e1', tagId: 'id-home', source: 'MANUAL' },
     ])
+    expect(tx.entryTag.createMany.mock.calls[0][0].skipDuplicates).toBe(true)
   })
 
   it('returns the EntrySchema response shape', async () => {
@@ -95,6 +174,9 @@ describe('EntryService.createEntry', () => {
       id: 'e1',
       title: null,
       body: 'hello',
+      mood: null,
+      summary: null,
+      frameworkId: null,
       writtenAt: '2026-10-30T00:00:00.000Z',
       entryDate: '2026-10-30',
       createdAt: '2026-10-30T00:00:00.000Z',
@@ -153,6 +235,42 @@ describe('EntryService.updateEntry', () => {
     expect(tx.entryTag.deleteMany).toHaveBeenCalledWith({
       where: { entryId: 'e1', tagId: { notIn: ['id-home'] } },
     })
+  })
+
+  it('stores the tags named in aiSuggestedTags as AI_SUGGESTED and the rest as MANUAL', async () => {
+    const { tx, service } = setup()
+    await service.updateEntry('e1', {
+      tags: ['Work', 'Calm'],
+      aiSuggestedTags: ['Calm'],
+    })
+
+    expect(tx.entryTag.createMany.mock.calls[0][0].data).toEqual([
+      { entryId: 'e1', tagId: 'id-work', source: 'MANUAL' },
+      { entryId: 'e1', tagId: 'id-calm', source: 'AI_SUGGESTED' },
+    ])
+  })
+
+  it('matches aiSuggestedTags case-insensitively and ignores names that are not in tags', async () => {
+    const { tx, service } = setup()
+    await service.updateEntry('e1', {
+      tags: ['Calm'],
+      aiSuggestedTags: ['  CALM ', 'Not linked'],
+    })
+
+    expect(tx.entryTag.createMany.mock.calls[0][0].data).toEqual([
+      { entryId: 'e1', tagId: 'id-calm', source: 'AI_SUGGESTED' },
+    ])
+    // The unrelated name is not created as a tag either
+    expect(tx.tag.upsert).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores every link as MANUAL when aiSuggestedTags is omitted', async () => {
+    const { tx, service } = setup()
+    await service.updateEntry('e1', { tags: ['Calm'] })
+
+    expect(tx.entryTag.createMany.mock.calls[0][0].data).toEqual([
+      { entryId: 'e1', tagId: 'id-calm', source: 'MANUAL' },
+    ])
   })
 
   it('unlinks every tag when tags is an empty array', async () => {

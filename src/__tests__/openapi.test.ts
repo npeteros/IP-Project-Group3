@@ -18,6 +18,12 @@ describe('openApiDocument', () => {
     expect(openApiDocument.servers).toEqual([{ url: '/api/v1' }])
   })
 
+  it('documents the authenticated AI SDK streaming chat endpoint and rate limit response', () => {
+    expect(openApiDocument.paths?.['/chat']?.post?.responses).toHaveProperty('200')
+    expect(openApiDocument.paths?.['/chat']?.post?.responses).toHaveProperty('401')
+    expect(openApiDocument.paths?.['/chat']?.post?.responses).toHaveProperty('429')
+  })
+
   it('requires the session cookie by default', () => {
     expect(openApiDocument.security).toEqual([{ sessionCookie: [] }])
     expect(openApiDocument.components?.securitySchemes?.sessionCookie).toMatchObject({
@@ -35,6 +41,7 @@ describe('openApiDocument', () => {
       'Forbidden',
       'NotFound',
       'Conflict',
+      'TooManyRequests',
       'InternalError',
     ])
     for (const response of Object.values(responses)) {
@@ -42,6 +49,91 @@ describe('openApiDocument', () => {
         content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
       })
     }
+  })
+})
+
+describe('entry analysis path', () => {
+  const analyze = openApiDocument.paths?.['/entries/{id}/analysis']?.post
+
+  it('documents the analysis endpoint and its status codes', () => {
+    expect(analyze?.operationId).toBe('analyzeEntry')
+    expect(Object.keys(analyze?.responses ?? {})).toEqual([
+      '200',
+      '400',
+      '401',
+      '404',
+      '409',
+      '429',
+      '500',
+    ])
+  })
+
+  it('registers the EntryAnalysis schema', () => {
+    expect(Object.keys(openApiDocument.components?.schemas ?? {})).toContain('EntryAnalysis')
+  })
+})
+
+describe('framework paths', () => {
+  const paths = openApiDocument.paths ?? {}
+
+  it('documents list, create, get and delete with their status codes', () => {
+    expect(paths['/frameworks']?.get?.operationId).toBe('listFrameworks')
+    expect(paths['/frameworks']?.post?.operationId).toBe('createFramework')
+    expect(paths['/frameworks/{id}']?.get?.operationId).toBe('getFramework')
+    expect(paths['/frameworks/{id}']?.delete?.operationId).toBe('deleteFramework')
+    expect(Object.keys(paths['/frameworks']?.post?.responses ?? {})).toEqual(['201', '400', '401'])
+    expect(Object.keys(paths['/frameworks/{id}']?.delete?.responses ?? {})).toEqual([
+      '204',
+      '400',
+      '401',
+      '403',
+      '404',
+    ])
+  })
+
+  it('registers the Framework schemas', () => {
+    expect(Object.keys(openApiDocument.components?.schemas ?? {})).toEqual(
+      expect.arrayContaining(['Framework', 'FrameworkList']),
+    )
+  })
+})
+
+describe('tag paths', () => {
+  const paths = openApiDocument.paths ?? {}
+
+  it('documents list, rename and delete', () => {
+    expect(paths['/tags']?.get?.operationId).toBe('listTags')
+    expect(paths['/tags/{id}']?.patch?.operationId).toBe('renameTag')
+    expect(paths['/tags/{id}']?.delete?.operationId).toBe('deleteTag')
+  })
+
+  it('documents the expected status codes', () => {
+    expect(Object.keys(paths['/tags']?.get?.responses ?? {})).toEqual(['200', '401'])
+    expect(Object.keys(paths['/tags/{id}']?.patch?.responses ?? {})).toEqual([
+      '200',
+      '400',
+      '401',
+      '404',
+      '409',
+    ])
+    expect(Object.keys(paths['/tags/{id}']?.delete?.responses ?? {})).toEqual([
+      '204',
+      '400',
+      '401',
+      '404',
+    ])
+  })
+
+  it('takes the id as a uuid path param', () => {
+    expect(paths['/tags/{id}']?.patch?.parameters).toEqual([
+      expect.objectContaining({ in: 'path', name: 'id', required: true }),
+    ])
+  })
+
+  it('registers the Tag and TagList schemas', () => {
+    expect(Object.keys(openApiDocument.components?.schemas ?? {})).toEqual(
+      expect.arrayContaining(['Tag', 'TagList', 'ApiError']),
+    )
   })
 })
 
@@ -102,5 +194,18 @@ describe('GET /api/v1/openapi.json', () => {
     vi.stubEnv('NODE_ENV', 'production')
 
     expect(GET().status).toBe(404)
+  })
+})
+
+describe('stats paths', () => {
+  const paths = openApiDocument.paths ?? {}
+
+  it('documents GET /stats with 200 and 401', () => {
+    expect(paths['/stats']?.get?.operationId).toBe('getStats')
+    expect(Object.keys(paths['/stats']?.get?.responses ?? {})).toEqual(['200', '401'])
+  })
+
+  it('registers the Stats schema', () => {
+    expect(Object.keys(openApiDocument.components?.schemas ?? {})).toContain('Stats')
   })
 })

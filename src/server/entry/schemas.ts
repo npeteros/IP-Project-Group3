@@ -5,6 +5,21 @@ import { z } from 'zod'
 
 export const TAG_NAME_MAX_LENGTH = 32
 export const TAGS_PER_ENTRY_MAX = 20
+export const ENTRY_SUMMARY_MAX_LENGTH = 500
+
+export const MoodSchema = z.enum([
+  'CALM',
+  'GRATEFUL',
+  'HAPPY',
+  'HOPEFUL',
+  'NEUTRAL',
+  'ANXIOUS',
+  'STRESSED',
+  'SAD',
+  'FRUSTRATED',
+])
+
+export type Mood = z.infer<typeof MoodSchema>
 
 /** The per-user unique key for a tag: trimmed and lowercased, matching `Tag.normalizedName`. */
 export function normalizeTagName(name: string) {
@@ -41,7 +56,7 @@ const body = z.string().trim().min(1, 'Write something before saving.')
 /** The entry's calendar day is derived from this in `APP_TIME_ZONE`, so clients send no time zone. */
 const writtenAt = z.iso.datetime({ offset: true, error: 'Enter a valid date and time.' })
 
-const tagName = z
+export const tagName = z
   .string()
   .trim()
   .min(1, 'Tag names cannot be empty.')
@@ -60,6 +75,7 @@ export const EntryCreateSchema = z.object({
   title: createTitle.optional(),
   body,
   writtenAt: writtenAt.optional(),
+  frameworkId: z.uuid().optional(),
   tags: tags.default([]),
 })
 
@@ -76,6 +92,10 @@ export const EntryUpdateSchema = z
     body: body.optional(),
     writtenAt: writtenAt.optional(),
     tags: tags.optional(),
+    aiSuggestedTags: tags.optional().meta({
+      description:
+        'Names in `tags` that came from an AI suggestion. Tags newly linked to the entry with one of these names are stored as AI_SUGGESTED instead of MANUAL.',
+    }),
   })
   .refine(
     (input) =>
@@ -85,6 +105,10 @@ export const EntryUpdateSchema = z
       input.tags !== undefined,
     'Change at least one of title, body, writtenAt or tags.',
   )
+  .refine((input) => input.aiSuggestedTags === undefined || input.tags !== undefined, {
+    message: 'aiSuggestedTags can only be sent together with tags.',
+    path: ['aiSuggestedTags'],
+  })
 
 export type EntryUpdateInput = z.input<typeof EntryUpdateSchema>
 export type EntryUpdateOutput = z.infer<typeof EntryUpdateSchema>
@@ -97,26 +121,38 @@ export const EntryIdSchema = z.object({
 export type EntryIdInput = z.input<typeof EntryIdSchema>
 export type EntryIdOutput = z.infer<typeof EntryIdSchema>
 
-/** `GET /api/v1/entries` query string. Values arrive as strings, so numbers are coerced. */
-export const EntryListQuerySchema = z
+const isValidEntryDateRange = ({
+  entryStartDate,
+  entryEndDate,
+}: {
+  entryStartDate?: string
+  entryEndDate?: string
+}) => !entryStartDate || !entryEndDate || entryStartDate <= entryEndDate
+
+const dateRangeError = {
+  message: 'The end date must be on or after the start date.',
+  path: ['entryEndDate'],
+}
+
+export const EntryListDateRangeSchema = z
   .object({
-    skip: z.coerce.number<number>().int().min(0).default(0),
-    take: z.coerce.number<number>().int().min(1).max(100).default(20),
-    searchText: z
-      .string()
-      .trim()
-      .transform((text) => text || undefined)
-      .optional(),
-    tagId: z.uuid().optional(),
     entryStartDate: z.iso.date().optional(),
     entryEndDate: z.iso.date().optional(),
   })
-  .refine(
-    // `YYYY-MM-DD` strings sort the same way as the dates they represent
-    ({ entryStartDate, entryEndDate }) =>
-      !entryStartDate || !entryEndDate || entryStartDate <= entryEndDate,
-    { message: 'The end date must be on or after the start date.', path: ['entryEndDate'] },
-  )
+  .refine(isValidEntryDateRange, dateRangeError)
+
+/** `GET /api/v1/entries` query string. Values arrive as strings, so numbers are coerced. */
+export const EntryListQuerySchema = EntryListDateRangeSchema.safeExtend({
+  skip: z.coerce.number<number>().int().min(0).default(0),
+  take: z.coerce.number<number>().int().min(1).max(100).default(20),
+  searchText: z
+    .string()
+    .trim()
+    .transform((text) => text || undefined)
+    .optional(),
+  tagName: z.string().trim().min(1).max(TAG_NAME_MAX_LENGTH).optional(),
+  tagId: z.uuid().optional(),
+})
 
 export type EntryListQueryInput = z.input<typeof EntryListQuerySchema>
 export type EntryListQueryOutput = z.infer<typeof EntryListQuerySchema>
@@ -128,11 +164,33 @@ export const EntryTagSchema = z.object({
   name: z.string(),
 })
 
+/** `POST /api/v1/entries/:id/analysis` response. `suggestedTags` are not stored. */
+export const EntryAnalysisSchema = z
+  .object({
+    mood: MoodSchema,
+    summary: z
+      .string()
+      .trim()
+      .min(1, 'Summary cannot be empty.')
+      .max(
+        ENTRY_SUMMARY_MAX_LENGTH,
+        `Summary can be at most ${ENTRY_SUMMARY_MAX_LENGTH} characters.`,
+      ),
+    // `.overwrite` rather than `tags`' transform, so it can document a response
+    suggestedTags: z.array(tagName).max(TAGS_PER_ENTRY_MAX).overwrite(dedupeTags),
+  })
+  .meta({ id: 'EntryAnalysis' })
+
+export type EntryAnalysis = z.infer<typeof EntryAnalysisSchema>
+
 export const EntrySchema = z
   .object({
     id: z.uuid(),
     title: z.string().nullable(),
     body: z.string(),
+    mood: MoodSchema.nullable(),
+    summary: z.string().nullable(),
+    frameworkId: z.uuid().nullable(),
     writtenAt: z.iso.datetime({ offset: true }),
     entryDate: z.iso.date(),
     createdAt: z.iso.datetime({ offset: true }),

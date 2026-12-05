@@ -2,14 +2,17 @@ import { Mastra } from '@mastra/core/mastra'
 import { LibSQLStore } from '@mastra/libsql'
 import { DuckDBStore } from '@mastra/duckdb'
 import { MastraCompositeStore } from '@mastra/core/storage'
-import { weatherWorkflow } from './workflows/weather-workflow'
-import { weatherAgent } from './agents/weather-agent'
+import { entryAnalysisAgent } from './agents/entry-analysis-agent'
+import { insightsHeadlineAgent } from './agents/insights-headline-agent'
+import { reflectionAgent } from './agents/reflection-agent'
+import { getEntryTool } from './tools/get-entry-tool'
+import { searchEntriesTool } from './tools/search-entries-tool'
 import { answerRelevancyScorer, toxicityScorer } from './scorers'
 import { logger, observability } from './observability'
 
 export const mastra = new Mastra({
-  workflows: { weatherWorkflow },
-  agents: { weatherAgent },
+  agents: { reflectionAgent, entryAnalysisAgent, insightsHeadlineAgent },
+  tools: { getEntryTool, searchEntriesTool },
   scorers: { answerRelevancyScorer, toxicityScorer },
   storage: new MastraCompositeStore({
     id: 'composite-storage',
