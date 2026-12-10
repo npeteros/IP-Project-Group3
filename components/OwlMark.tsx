@@ -1,18 +1,17 @@
 /**
- * The Moodiary owl on its navy tile. Same artwork as `app/icon.svg` (the favicon); keep the two in
- * step. Fixed brand colours, so it looks the same in light and dark themes. Decorative by default,
- * since it sits next to the wordmark; pass `label` when it stands alone.
+ * The Moodiary owl, on a transparent background. Same artwork as `app/icon.svg` (the favicon); keep
+ * the two in step. Fixed brand colours, so it looks the same in light and dark themes. Decorative
+ * by default, since it sits next to the wordmark; pass `label` when it stands alone.
  */
 export function OwlMark({ size = 32, label }: { size?: number; label?: string }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox="11 11.25 42 42"
       className="flex-none"
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      <rect width="64" height="64" rx="15" fill="#284561" />
       <g transform="translate(0 -2)">
         <path d="M18 24l-.5-10.5 8.5 5.5zM46 24l.5-10.5-8.5 5.5z" fill="#a87b5d" />
         <path
