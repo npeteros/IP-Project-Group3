@@ -4,6 +4,7 @@ import { formatEntryDate } from '@/src/lib/timezone'
 import { typography } from '@/src/lib/typography'
 import type { Entry } from '@/src/server/entry/schemas'
 import { Icon } from './Icon'
+import { OwlMark } from './OwlMark'
 
 export function Logo({
   size = 'md',
@@ -11,20 +12,13 @@ export function Logo({
   name = APP_NAME,
 }: {
   size?: 'md' | 'lg'
-  /** Mark and text for use on the brand `panel` background. */
+  /** Text for use on the brand `panel` background. The owl mark looks the same on both. */
   inverted?: boolean
   name?: string
 }) {
-  const box = size === 'lg' ? 'size-8' : 'size-[30px]'
-  const markColors = inverted ? 'bg-on-panel text-panel' : 'bg-neutral-900 text-surface'
-
   return (
     <div className={`flex items-center gap-2.5 ${inverted ? 'text-on-panel' : ''}`}>
-      <div
-        className={`${box} flex flex-none items-center justify-center rounded-[9px] ${markColors}`}
-      >
-        <Icon name="book" size={size === 'lg' ? 16 : 15} />
-      </div>
+      <OwlMark size={size === 'lg' ? 32 : 30} />
       <span
         className={
           size === 'lg' ? 'font-serif text-xl leading-none font-semibold' : typography.wordmark
