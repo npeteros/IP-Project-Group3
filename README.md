@@ -33,6 +33,29 @@ Run the seed in every environment, production included: the Frameworks page list
 it has run. It is safe to run again, since each built-in is upserted by a fixed id, so re-running
 it after editing `prisma/frameworks.ts` updates the built-ins in place.
 
+## Google sign-in
+
+"Continue with Google" needs a Google Cloud OAuth client (type: Web application). Set these in
+`.env` locally and in the deployed environment:
+
+```bash
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+BETTER_AUTH_URL=http://localhost:3000 # https://moodiary-ip.dcism.org when deployed
+```
+
+In the OAuth client, allow these:
+
+- **Authorized redirect URIs:** `http://localhost:3000/api/auth/callback/google` and
+  `https://moodiary-ip.dcism.org/api/auth/callback/google`
+- **Authorized JavaScript origins:** `http://localhost:3000` and `https://moodiary-ip.dcism.org`
+
+Without both variables, Google isn't registered, and the button shows a generic error.
+
+A Google sign-in is not linked automatically to an existing password account with the same email,
+because Moodiary doesn't verify emails. Those users sign in with their password and connect Google
+from Settings > Security.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

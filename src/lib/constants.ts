@@ -265,3 +265,44 @@ export const REGISTER = {
   postRegisterHref: '/journal',
   fallbackError: "We couldn't create your account. Please try again.",
 }
+
+const GOOGLE_FALLBACK_ERROR = "Google sign-in didn't work. Please try again."
+
+/**
+ * Messages for the `?error=` codes Better Auth adds to the error callback URL when a Google
+ * sign-in or link fails. Unknown codes use the fallback.
+ */
+const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
+  account_not_linked:
+    'An account with this email already exists. Sign in with your password, then connect Google in Settings.',
+  email_does_not_match: 'That Google account uses a different email from your Moodiary account.',
+  account_already_linked_to_different_user:
+    'That Google account is already connected to another Moodiary account.',
+}
+
+export const GOOGLE_AUTH = {
+  buttonLabel: 'Continue with Google',
+  dividerLabel: 'or',
+  postSignInHref: '/journal',
+  fallbackError: GOOGLE_FALLBACK_ERROR,
+  connectedAccounts: {
+    label: 'Google',
+    connected: 'Connected',
+    notConnected: 'Not connected',
+    connect: 'Connect',
+    disconnect: 'Disconnect',
+    onlySignInMethod: 'Google is your only way to sign in, so it can’t be disconnected.',
+    disconnectError: "We couldn't disconnect Google. Please try again.",
+    loadError: "We couldn't load your connected accounts.",
+  },
+}
+
+/**
+ * The message for a Better Auth OAuth `?error=` value, or null when there is none. Accepts the
+ * raw search param, which can be missing or repeated.
+ */
+export function googleAuthErrorMessage(error: string | string[] | undefined): string | null {
+  const code = Array.isArray(error) ? error[0] : error
+  if (!code) return null
+  return GOOGLE_ERROR_MESSAGES[code] ?? GOOGLE_FALLBACK_ERROR
+}
