@@ -1,18 +1,20 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { AuthBrandPanel } from '@/components/AuthBrandPanel'
+import { GoogleSignInButton } from '@/components/GoogleSignInButton'
 import { LoginForm } from '@/components/LoginForm'
 import { Logo } from '@/components/ui'
 import { getSession } from '@/src/lib/auth'
-import { APP_NAME, LOGIN_PAGE } from '@/src/lib/constants'
+import { APP_NAME, LOGIN_PAGE, googleAuthErrorMessage } from '@/src/lib/constants'
 import { typography } from '@/src/lib/typography'
 
 export const metadata: Metadata = {
   title: `Sign in · ${APP_NAME}`,
 }
 
-export default async function LoginPage() {
+export default async function LoginPage(props: PageProps<'/login'>) {
   if (await getSession()) redirect(LOGIN_PAGE.postLoginHref)
+  const { error } = await props.searchParams
 
   return (
     <div className="flex min-h-dvh bg-bg text-neutral-900">
@@ -30,7 +32,13 @@ export default async function LoginPage() {
               <p className={typography.body}>{LOGIN_PAGE.description}</p>
             </div>
 
-            <LoginForm />
+            <div className="flex flex-col gap-5">
+              <GoogleSignInButton
+                errorCallbackURL="/login"
+                initialError={googleAuthErrorMessage(error)}
+              />
+              <LoginForm />
+            </div>
           </div>
         </div>
       </main>
